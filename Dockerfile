@@ -28,21 +28,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # ---------------------------------------------------------------------------
 # Python runtime dependencies
-# Use `python3 -m pip` (not bare `pip`) — frdel/agent-zero-run does not
-# expose `pip` on PATH. `--break-system-packages` is required on Debian
-# Bookworm+ (PEP 668). If A0 ships a venv at /opt/venv, install there too
-# so the agent runtime sees the same packages.
+#
+# frdel/agent-zero-run ships python3 but not the pip module — apt install
+# python3-pip first, then use --break-system-packages for PEP 668 envs.
+# ALSO install into any A0 venv we can find, so the agent runtime sees
+# the same packages regardless of which interpreter A0 hands the plugin.
 # ---------------------------------------------------------------------------
-RUN python3 -m pip install --no-cache-dir --break-system-packages \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3-pip \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m pip install --no-cache-dir --break-system-packages \
         "websockets>=13.1,<17.0" \
         "cryptography>=42.0,<45.0" \
         pyyaml \
-    && if [ -x /opt/venv/bin/pip ]; then \
-        /opt/venv/bin/pip install --no-cache-dir \
-            "websockets>=13.1,<17.0" \
-            "cryptography>=42.0,<45.0" \
-            pyyaml; \
-    fi
+    && for venv_pip in /opt/venv/bin/pip /a0/venv/bin/pip /usr/local/venv/bin/pip; do \
+        if [ -x "$venv_pip" ]; then \
+            "$venv_pip" install --no-cache-dir \
+                "websockets>=13.1,<17.0" \
+                "cryptography>=42.0,<45.0" \
+                pyyaml; \
+        fi; \
+    done
 
 # ---------------------------------------------------------------------------
 # Bake plugin into image — smart entrypoint will only use this copy when
